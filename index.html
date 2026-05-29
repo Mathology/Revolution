@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Solid of Revolution – Calc II Visualizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.11.0/math.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0e0e18;
+    --surface:  #16162a;
+    --border:   rgba(255,255,255,0.1);
+    --text:     #e8e8f0;
+    --muted:    rgba(255,255,255,0.45);
+    --accent:   #4f8ef7;
+    --yellow:   #f7c94f;
+    --red:      #f74f4f;
+    --radius:   10px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+    gap: 1.5rem;
+  }
+
+  header { text-align: center; }
+  header h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; }
+  header p  { font-size: 0.875rem; color: var(--muted); margin-top: 0.3rem; }
+
+  #card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    width: 100%;
+    max-width: 980px;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 140px;
+  }
+  .field label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .field input, .field select {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 0.95rem;
+    padding: 7px 10px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field select option { background: #1e1e38; }
+
+  #error-msg {
+    font-size: 0.85rem;
+    color: #f05;
+    min-height: 1.2em;
+  }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 0.875rem;
+    padding: 7px 16px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: rgba(255,255,255,0.13); }
+  button:active { background: rgba(255,255,255,0.18); }
+  #btn-go { background: var(--accent); border-color: var(--accent); font-weight: 600; color: #fff; }
+  #btn-go:hover { background: #6ba3ff; border-color: #6ba3ff; }
+
+  #panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 600px) { #panels { grid-template-columns: 1fr; } }
+
+  .panel-wrap {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: #0a0a12;
+  }
+  .panel-label {
+    position: absolute;
+    top: 8px; left: 12px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    z-index: 2;
+    pointer-events: none;
+  }
+  canvas { display: block; width: 100% !important; }
+
+  #info-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; }
+  .leg { display: flex; align-items: center; gap: 6px; }
+  .leg-line { width: 18px; height: 3px; border-radius: 2px; }
+  #vol-display { font-weight: 600; color: var(--text); }
+
+  footer {
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-align: center;
+    max-width: 980px;
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Solid of Revolution</h1>
+  <p>Calc II visualizer — enter a function, set bounds, choose an axis, and see the 3D solid.</p>
+</header>
+
+<div id="card">
+  <!-- Controls -->
+  <div class="row">
+    <div class="field" style="flex:2; min-width:200px;">
+      <label>f(x) — function to revolve</label>
+      <input type="text" id="fn-input" value="sqrt(x)"
+             placeholder="e.g. x^2, sin(x), sqrt(x), e^x" />
+    </div>
+    <div class="field">
+      <label>Axis of rotation</label>
+      <select id="axis-select">
+        <option value="x">x-axis  (y = 0)</option>
+        <option value="y">y-axis  (x = 0)</option>
+        <option value="custom-h">Horizontal  y = k</option>
+        <option value="custom-v">Vertical  x = k</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label>a — lower bound</label>
+      <input type="number" id="a-input" value="0" step="0.5" />
+    </div>
+    <div class="field">
+      <label>b — upper bound</label>
+      <input type="number" id="b-input" value="2" step="0.5" />
+    </div>
+    <div class="field" id="k-wrap" style="display:none">
+      <label id="k-label">k value</label>
+      <input type="number" id="k-input" value="0" step="0.5" />
+    </div>
+  </div>
+
+  <div id="error-msg"></div>
+
+  <div class="btn-row">
+    <button id="btn-go">Generate solid</button>
+    <button id="btn-reset">Reset view</button>
+    <button id="btn-wire">Toggle wireframe</button>
+  </div>
+
+  <!-- Panels -->
+  <div id="panels">
+    <div class="panel-wrap" id="wrap2d">
+      <div class="panel-label">2D cross-section</div>
+      <canvas id="c2d"></canvas>
+    </div>
+    <div class="panel-wrap" id="wrap3d">
+      <div class="panel-label">3D solid · drag to rotate · scroll to zoom</div>
+      <canvas id="c3d"></canvas>
+    </div>
+  </div>
+
+  <!-- Info bar -->
+  <div id="info-bar">
+    <div class="legend">
+      <div class="leg"><div class="leg-line" style="background:var(--yellow)"></div><span>f(x)</span></div>
+      <div class="leg"><div class="leg-line" style="background:var(--accent);height:10px;border-radius:3px;opacity:0.75"></div><span>solid</span></div>
+      <div class="leg"><div class="leg-line" style="background:var(--red)"></div><span>axis of rotation</span></div>
+      <div class="leg"><div class="leg-line" style="background:rgba(247,201,79,0.35)"></div><span>reflected curve</span></div>
+    </div>
+    <div id="vol-display"></div>
+  </div>
+</div>
+
+<footer>
+  Uses <a href="https://threejs.org/" target="_blank">Three.js</a> for 3D rendering
+  and <a href="https://mathjs.org/" target="_blank">math.js</a> for expression parsing.
+  Both loaded from cdnjs — works offline if you bundle them locally.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const PH = 400; // panel height px
+
+  const wrap2d = document.getElementById('wrap2d');
+  const wrap3d = document.getElementById('wrap3d');
+  const c2d    = document.getElementById('c2d');
+  const c3dEl  = document.getElementById('c3d');
+
+  // ── THREE.JS SETUP ─────────────────────────────────────────────
+  const renderer = new THREE.WebGLRenderer({ canvas: c3dEl, antialias: true });
+  renderer.setClearColor(0x0a0a12, 1);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const scene  = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 500);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+  const d1 = new THREE.DirectionalLight(0xffffff, 0.8);
+  d1.position.set(5, 8, 5);
+  scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0x8ab4f8, 0.35);
+  d2.position.set(-5, -3, -5);
+  scene.add(d2);
+
+  const grid = new THREE.GridHelper(30, 60, 0x1a1a2e, 0x111120);
+  scene.add(grid);
+
+  const solidGroup = new THREE.Group();
+  scene.add(solidGroup);
+
+  let target    = new THREE.Vector3();
+  let spherical = { theta: 0.7, phi: 1.05, r: 12 };
+  let wireMode  = false;
+
+  function updateCamera() {
+    camera.position.set(
+      target.x + spherical.r * Math.sin(spherical.phi) * Math.cos(spherical.theta),
+      target.y + spherical.r * Math.cos(spherical.phi),
+      target.z + spherical.r * Math.sin(spherical.phi) * Math.sin(spherical.theta)
+    );
+    camera.lookAt(target);
+  }
+
+  // ── ORBIT CONTROLS ─────────────────────────────────────────────
+  let dragging = false, pm = { x: 0, y: 0 };
+  c3dEl.addEventListener('mousedown', e => { dragging = true; pm = { x: e.clientX, y: e.clientY }; });
+  window.addEventListener('mouseup',  () => { dragging = false; });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    spherical.theta -= (e.clientX - pm.x) * 0.01;
+    spherical.phi    = Math.max(0.08, Math.min(Math.PI - 0.08, spherical.phi + (e.clientY - pm.y) * 0.01));
+    pm = { x: e.clientX, y: e.clientY };
+    updateCamera();
+  });
+  c3dEl.addEventListener('wheel', e => {
+    e.preventDefault();
+    spherical.r = Math.max(1, Math.min(80, spherical.r + e.deltaY * 0.02));
+    updateCamera();
+  }, { passive: false });
+
+  // Touch
+  let lastTouch = null;
+  c3dEl.addEventListener('touchstart', e => { lastTouch = e.touches[0]; }, { passive: true });
+  c3dEl.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!lastTouch) return;
+    const t = e.touches[0];
+    spherical.theta -= (t.clientX - lastTouch.clientX) * 0.012;
+    spherical.phi    = Math.max(0.08, Math.min(Math.PI - 0.08, spherical.phi + (t.clientY - lastTouch.clientY) * 0.012));
+    lastTouch = t;
+    updateCamera();
+  }, { passive: false });
+
+  // ── HELPERS ────────────────────────────────────────────────────
+  function niceStep(rough) {
+    const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(rough) || 1)));
+    const r = rough / mag;
+    if (r < 1.5) return mag;
+    if (r < 3.5) return 2 * mag;
+    if (r < 7.5) return 5 * mag;
+    return 10 * mag;
+  }
+  const r2 = v => Math.round(v * 100) / 100;
+
+  function getParams() {
+    return {
+      fnStr: document.getElementById('fn-input').value.trim(),
+      a:     parseFloat(document.getElementById('a-input').value),
+      b:     parseFloat(document.getElementById('b-input').value),
+      axis:  document.getElementById('axis-select').value,
+      k:     parseFloat(document.getElementById('k-input').value) || 0
+    };
+  }
+
+  function setError(msg) { document.getElementById('error-msg').textContent = msg; }
+  function clearError()   { document.getElementById('error-msg').textContent = ''; }
+
+  // ── 2D CANVAS ──────────────────────────────────────────────────
+  function draw2D(fn, a, b, axis, k) {
+    const W = wrap2d.clientWidth || 460;
+    c2d.width = W; c2d.height = PH;
+    const ctx = c2d.getContext('2d');
+    ctx.fillStyle = '#0a0a12';
+    ctx.fillRect(0, 0, W, PH);
+
+    const N = 300;
+    const ys = [];
+    let yMin = Infinity, yMax = -Infinity;
+    for (let i = 0; i <= N; i++) {
+      const x = a + i * (b - a) / N;
+      let y; try { y = fn(x); } catch (e) { y = 0; }
+      if (!isFinite(y)) y = 0;
+      ys.push(y);
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+    }
+
+    const isHoriz = axis === 'x' || axis === 'custom-h';
+    const axisOff = axis === 'x' ? 0 : axis === 'custom-h' ? k : axis === 'y' ? 0 : k;
+    let xMin = a, xMax = b;
+
+    if (isHoriz) {
+      yMin = Math.min(yMin, axisOff, 2 * axisOff - yMax);
+      yMax = Math.max(yMax, axisOff, 2 * axisOff - yMin);
+    } else {
+      xMin = Math.min(xMin, axisOff);
+      xMax = Math.max(xMax, axisOff);
+    }
+
+    const pad = 44;
+    const rX = (xMax - xMin) || 1, rY = (yMax - yMin) || 1;
+    const scale = Math.min((W - pad * 2) / rX, (PH - pad * 2) / rY) * 0.86;
+    const cx = W / 2  - (xMin + xMax) / 2 * scale;
+    const cy = PH / 2 + (yMin + yMax) / 2 * scale;
+    const tx = x => cx + x * scale;
+    const ty = y => cy - y * scale;
+
+    // Grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 0.5;
+    const gs = niceStep(rX / 5);
+    for (let gx = Math.ceil(xMin / gs) * gs; gx <= xMax + gs * 0.01; gx += gs) {
+      ctx.beginPath(); ctx.moveTo(tx(gx), pad / 2); ctx.lineTo(tx(gx), PH - pad / 2); ctx.stroke();
+    }
+    const gyStep = niceStep(rY / 5);
+    for (let g = Math.ceil(yMin / gyStep) * gyStep; g <= yMax + gyStep * 0.01; g += gyStep) {
+      ctx.beginPath(); ctx.moveTo(pad / 2, ty(g)); ctx.lineTo(W - pad / 2, ty(g)); ctx.stroke();
+    }
+
+    // Coordinate axes
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
+    if (ty(0) > pad / 2 && ty(0) < PH - pad / 2) {
+      ctx.beginPath(); ctx.moveTo(pad / 2, ty(0)); ctx.lineTo(W - pad / 2, ty(0)); ctx.stroke();
+    }
+    if (tx(0) > pad / 2 && tx(0) < W - pad / 2) {
+      ctx.beginPath(); ctx.moveTo(tx(0), pad / 2); ctx.lineTo(tx(0), PH - pad / 2); ctx.stroke();
+    }
+
+    // Tick labels
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = '10px system-ui,sans-serif'; ctx.textAlign = 'center';
+    for (let gx = Math.ceil(xMin / gs) * gs; gx <= xMax + gs * 0.01; gx += gs) {
+      ctx.fillText(r2(gx), tx(gx), Math.min(PH - 6, Math.max(PH - pad + 4, ty(0) + 13)));
+    }
+    ctx.textAlign = 'right';
+    for (let g = Math.ceil(yMin / gyStep) * gyStep; g <= yMax + gyStep * 0.01; g += gyStep) {
+      ctx.fillText(r2(g), Math.min(W - 6, Math.max(pad - 4, tx(0) - 5)), ty(g) + 4);
+    }
+
+    // Shaded region
+    if (isHoriz) {
+      ctx.beginPath(); ctx.moveTo(tx(a), ty(axisOff));
+      for (let i = 0; i <= N; i++) ctx.lineTo(tx(a + i * (b - a) / N), ty(ys[i]));
+      ctx.lineTo(tx(b), ty(axisOff)); ctx.closePath();
+      ctx.fillStyle = 'rgba(79,142,247,0.18)'; ctx.fill();
+
+      ctx.beginPath(); ctx.moveTo(tx(a), ty(axisOff));
+      for (let i = 0; i <= N; i++) ctx.lineTo(tx(a + i * (b - a) / N), ty(axisOff - (ys[i] - axisOff)));
+      ctx.lineTo(tx(b), ty(axisOff)); ctx.closePath();
+      ctx.fillStyle = 'rgba(79,142,247,0.10)'; ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.moveTo(tx(axisOff), ty(ys[0]));
+      for (let i = 0; i <= N; i++) ctx.lineTo(tx(a + i * (b - a) / N), ty(ys[i]));
+      ctx.lineTo(tx(axisOff), ty(ys[N])); ctx.closePath();
+      ctx.fillStyle = 'rgba(79,142,247,0.18)'; ctx.fill();
+    }
+
+    // Axis of rotation
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = '#f74f4f';
+    if (isHoriz) {
+      ctx.beginPath(); ctx.moveTo(pad / 2, ty(axisOff)); ctx.lineTo(W - pad / 2, ty(axisOff)); ctx.stroke();
+      ctx.fillStyle = '#f74f4f'; ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText(axis === 'x' ? 'y = 0' : `y = ${k}`, W - pad / 2 - 4, ty(axisOff) - 5);
+    } else {
+      ctx.beginPath(); ctx.moveTo(tx(axisOff), pad / 2); ctx.lineTo(tx(axisOff), PH - pad / 2); ctx.stroke();
+      ctx.fillStyle = '#f74f4f'; ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(axis === 'y' ? 'x = 0' : `x = ${k}`, tx(axisOff), pad / 2 - 4);
+    }
+    ctx.setLineDash([]);
+
+    // Reflected curve (dashed, faint)
+    if (isHoriz) {
+      ctx.strokeStyle = 'rgba(247,201,79,0.3)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const x = a + i * (b - a) / N;
+        const ref = axisOff - (ys[i] - axisOff);
+        i === 0 ? ctx.moveTo(tx(x), ty(ref)) : ctx.lineTo(tx(x), ty(ref));
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // Main curve
+    ctx.strokeStyle = '#f7c94f'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const x = a + i * (b - a) / N;
+      i === 0 ? ctx.moveTo(tx(x), ty(ys[i])) : ctx.lineTo(tx(x), ty(ys[i]));
+    }
+    ctx.stroke();
+
+    // Bound markers
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    [a, b].forEach(v => { ctx.beginPath(); ctx.moveTo(tx(v), pad / 2); ctx.lineTo(tx(v), PH - pad / 2); ctx.stroke(); });
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold 11px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('a=' + r2(a), tx(a), pad / 2 - 4);
+    ctx.fillText('b=' + r2(b), tx(b), pad / 2 - 4);
+
+    // f(x) label
+    const midI = Math.floor(N * 0.55);
+    ctx.fillStyle = '#f7c94f'; ctx.font = '12px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('f(x) = ' + document.getElementById('fn-input').value, tx(a + (b - a) * 0.55) + 6, ty(ys[midI]) - 9);
+  }
+
+  // ── 3D SOLID ───────────────────────────────────────────────────
+  function build3D(fn, a, b, axis, k) {
+    while (solidGroup.children.length) solidGroup.remove(solidGroup.children[0]);
+
+    const SLICES = 128, RINGS = 90;
+    const isHoriz = axis === 'x' || axis === 'custom-h';
+    const axisOff = axis === 'x' ? 0 : axis === 'custom-h' ? k : axis === 'y' ? 0 : k;
+
+    let geo;
+    if (isHoriz) {
+      const pts = [];
+      for (let i = 0; i <= SLICES; i++) {
+        const x = a + i * (b - a) / SLICES;
+        let y; try { y = fn(x); } catch (e) { y = 0; }
+        if (!isFinite(y)) y = 0;
+        pts.push(new THREE.Vector2(Math.abs(y - axisOff), x));
+      }
+      geo = new THREE.LatheGeometry(pts, RINGS);
+      geo.applyMatrix4(new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
+      geo.applyMatrix4(new THREE.Matrix4().makeTranslation(0, axisOff, 0));
+    } else {
+      const pts = [];
+      for (let i = 0; i <= SLICES; i++) {
+        const x = a + i * (b - a) / SLICES;
+        let y; try { y = fn(x); } catch (e) { y = 0; }
+        if (!isFinite(y)) y = 0;
+        pts.push(new THREE.Vector2(Math.abs(x - axisOff), y));
+      }
+      geo = new THREE.LatheGeometry(pts, RINGS);
+      geo.applyMatrix4(new THREE.Matrix4().makeTranslation(axisOff, 0, 0));
+    }
+
+    const mat = new THREE.MeshPhongMaterial({
+      color: 0x4f8ef7, transparent: true, opacity: 0.78,
+      side: THREE.DoubleSide, specular: 0x88aaff, shininess: 55
+    });
+    solidGroup.add(new THREE.Mesh(geo, mat));
+
+    if (wireMode) {
+      const wf = new THREE.WireframeGeometry(geo);
+      solidGroup.add(new THREE.LineSegments(wf, new THREE.LineBasicMaterial({ color: 0x8ab4ff, opacity: 0.22, transparent: true })));
+    }
+
+    // Yellow curve
+    const cpts = [];
+    for (let i = 0; i <= SLICES * 2; i++) {
+      const x = a + i * (b - a) / (SLICES * 2);
+      let y; try { y = fn(x); } catch (e) { y = 0; }
+      if (!isFinite(y)) y = 0;
+      cpts.push(new THREE.Vector3(x, y, 0.01));
+    }
+    solidGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(cpts),
+      new THREE.LineBasicMaterial({ color: 0xf7c94f, linewidth: 2 })
+    ));
+
+    // Red axis line
+    if (isHoriz) {
+      const apts = [new THREE.Vector3(a - 0.5, axisOff, 0), new THREE.Vector3(b + 0.5, axisOff, 0)];
+      solidGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(apts), new THREE.LineBasicMaterial({ color: 0xf74f4f })));
+    } else {
+      const yVals = [];
+      for (let i = 0; i <= SLICES; i++) {
+        const x = a + i * (b - a) / SLICES;
+        let y; try { y = fn(x); } catch (e) { y = 0; }
+        if (isFinite(y)) yVals.push(y);
+      }
+      const ylo = Math.min(0, ...yVals) - 0.4, yhi = Math.max(...yVals) + 0.4;
+      solidGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(axisOff, ylo, 0), new THREE.Vector3(axisOff, yhi, 0)]),
+        new THREE.LineBasicMaterial({ color: 0xf74f4f })
+      ));
+    }
+
+    // Auto-center camera on bounding box
+    const box = new THREE.Box3().setFromObject(solidGroup);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z);
+
+    target.copy(center);
+    spherical.r = maxDim * 2.1;
+    updateCamera();
+  }
+
+  // ── VOLUME ESTIMATE (disk method) ──────────────────────────────
+  function estimateVol(fn, a, b, axis, k) {
+    const N = 800, dx = (b - a) / N;
+    const isHoriz = axis === 'x' || axis === 'custom-h';
+    const axisOff = axis === 'x' ? 0 : axis === 'custom-h' ? k : axis === 'y' ? 0 : k;
+    let vol = 0;
+    for (let i = 0; i < N; i++) {
+      const xm = a + (i + 0.5) * dx;
+      let r; try { r = fn(xm); } catch (e) { r = 0; }
+      if (!isFinite(r)) r = 0;
+      r = isHoriz ? Math.abs(r - axisOff) : Math.abs(xm - axisOff);
+      vol += Math.PI * r * r * dx;
+    }
+    return vol;
+  }
+
+  // ── MAIN RUN ───────────────────────────────────────────────────
+  function run() {
+    clearError();
+    const { fnStr, a, b, axis, k } = getParams();
+
+    if (isNaN(a) || isNaN(b) || a >= b) {
+      setError('Bounds error: a must be a number less than b.');
+      return;
+    }
+    if ((b - a) > 100) {
+      setError('Range too large — keep b − a ≤ 100.');
+      return;
+    }
+
+    let fn;
+    try {
+      const compiled = math.compile(fnStr);
+      fn = x => compiled.evaluate({ x });
+      fn(a); // smoke test
+    } catch (e) {
+      setError('Could not parse function. Try: x^2, sin(x), sqrt(x), ln(x+1)');
+      return;
+    }
+
+    draw2D(fn, a, b, axis, k);
+    build3D(fn, a, b, axis, k);
+
+    const vol = estimateVol(fn, a, b, axis, k);
+    document.getElementById('vol-display').textContent = 'V ≈ ' + vol.toFixed(4) + ' cubic units';
+  }
+
+  // ── SIZING ─────────────────────────────────────────────────────
+  function sizeCanvases() {
+    const w2 = wrap2d.clientWidth || 460;
+    const w3 = wrap3d.clientWidth || 460;
+    c2d.width  = w2; c2d.height = PH;
+    renderer.setSize(w3, PH);
+    camera.aspect = w3 / PH;
+    camera.updateProjectionMatrix();
+  }
+
+  window.addEventListener('resize', () => { sizeCanvases(); run(); });
+
+  // ── EVENT LISTENERS ────────────────────────────────────────────
+  document.getElementById('btn-go').addEventListener('click', run);
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    spherical.theta = 0.7; spherical.phi = 1.05;
+    updateCamera();
+  });
+  document.getElementById('btn-wire').addEventListener('click', () => {
+    wireMode = !wireMode; run();
+  });
+  document.getElementById('axis-select').addEventListener('change', function () {
+    const kw = document.getElementById('k-wrap');
+    const kl = document.getElementById('k-label');
+    if (this.value === 'custom-h') { kw.style.display = 'flex'; kl.textContent = 'k  (y = k)'; }
+    else if (this.value === 'custom-v') { kw.style.display = 'flex'; kl.textContent = 'k  (x = k)'; }
+    else kw.style.display = 'none';
+  });
+  // Also run on Enter in any input
+  document.querySelectorAll('input').forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+  });
+
+  // ── BOOT ───────────────────────────────────────────────────────
+  sizeCanvases();
+  run();
+
+  (function loop() { requestAnimationFrame(loop); renderer.render(scene, camera); })();
+
+})();
+</script>
+</body>
+</html>
